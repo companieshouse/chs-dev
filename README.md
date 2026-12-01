@@ -820,21 +820,26 @@ The generated Docker Compose file uses the Compose
 feature to bring in each service's compose file. chs-dev builds two kinds of
 generated env file in `local/env-overrides/`:
 
-* `interpolation.env`, used only to interpolate the compose files. It is made
-  by sourcing, in order:
-  1. `global_vars.env` of the ECS environment being mimicked
-  2. the shared project files: `global.env`, then `.env` (where the init script
+* `<service>.interpolation.env`, used to interpolate the compose files. It is
+  the variables used to resolve the ECS service env, made by sourcing, in
+  order (later ones win):
+  1. `vars/global_vars.env` of the ECS environment being mimicked
+  2. `vars/services/<service>.vars.env` of the ECS environment
+  3. the shared project files: `global.env`, then `.env` (where the init script
      loading the AWS param store adds the secrets)
-* `<service>.env`, the `env_file` injected in the container. It holds only
-  `<service>.env` of the ECS environment (the compose service name must be the
-  same as the ECS env file name), overridden by `chs-dev.env` (root of the
-  service's repository, i.e. `repositories/<repository>/chs-dev.env`).
+  4. `chs-dev.env` (root of the service's repository, i.e.
+     `repositories/<repository>/chs-dev.env`)
+* `<service>.env`, the `env_file` injected in the container. It holds only the
+  keys of `<service>.env` of the ECS environment (the template; the compose
+  service name must be the same as the ECS env file name), with their values
+  resolved against the variables above. Variables defined only in the layers
+  above are not injected unless the template references them.
 
-The `${VAR}` references (also `${VAR:-default}`, `${VAR:+alt}`) of the service
-files are resolved against `interpolation.env` (and the files' own earlier
-entries), so an ECS service file such as `API_URL="${API_LOCAL_URL}"` picks up
-the local override of `API_LOCAL_URL` in `global.env`, without the container
-receiving all the global variables.
+The `${VAR}` references (also `${VAR:-default}`, `${VAR:+alt}`) of the template
+are resolved against those variables (and the template's own earlier entries),
+so an ECS service file such as `API_URL="${API_LOCAL_URL}"` picks up the local
+override of `API_LOCAL_URL` in `global.env` or `chs-dev.env`, without the
+container receiving all the global variables.
 
 The ECS environment is selected with `ECS_ENV` (`cidev` - default, `staging`
 or `live`) and the folder holding the clones of the ECS config repositories

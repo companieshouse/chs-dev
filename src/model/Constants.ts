@@ -47,9 +47,22 @@ export const CONSTANTS = {
     DEFAULT_ECS_CONFIG_PATH: "ecs-config",
 
     /**
-     * Env file, within the ECS environment directory, shared by all services
+     * Directory, within the ECS environment directory, holding the variables
+     * used to interpolate the ECS service env files
+     */
+    ECS_VARS_DIRECTORY: "vars",
+
+    /**
+     * Env file, within the vars directory, shared by all services
      */
     ECS_GLOBAL_ENV_FILE: "global_vars.env",
+
+    /**
+     * Directory, within the vars directory, and file suffix of the variables
+     * of each service
+     */
+    ECS_SERVICE_VARS_DIRECTORY: "services",
+    ECS_SERVICE_VARS_SUFFIX: ".vars.env",
 
     /**
      * Directory, within the project, for the generated compose files which

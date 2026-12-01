@@ -220,19 +220,28 @@ describe("DockerComposeFileGenerator", () => {
             rmSync(join(tempDir, ".env"), { force: true });
             rmSync(join(tempDir, "global.env"), { force: true });
             rmSync(join(tempDir, "repositories"), { recursive: true, force: true });
+            rmSync(join(tempDir, "ecs-config"), { recursive: true, force: true });
         });
+
+        const writeTemplate = (content: string) => {
+            const ecsDirectory = join(tempDir, "ecs-config/ecs-service-configs-dev/development-eu-west-2/cidev");
+
+            mkdirSync(ecsDirectory, { recursive: true });
+            writeFileSync(join(ecsDirectory, "env-service.env"), content);
+        };
 
         it("interpolates with the shared env and sets only the service env as env_file of the service", () => {
             mkdirSync(join(tempDir, "repositories/env-repo"), { recursive: true });
             writeFileSync(join(tempDir, ".env"), "A=1");
             writeFileSync(join(tempDir, "global.env"), "A=2");
             writeFileSync(join(tempDir, "repositories/env-repo/chs-dev.env"), "B=3");
+            writeTemplate("B=${B}\nC=${A}");
 
             dockerComposeFileGenerator.generateDockerComposeFile([envService]);
 
             const output = parse(readFileSync(join(tempDir, "docker-compose.yaml")).toString("utf8"));
             const envFile = join(tempDir, "local/env-overrides/env-service.env");
-            const interpolationFile = join(tempDir, "local/env-overrides/interpolation.env");
+            const interpolationFile = join(tempDir, "local/env-overrides/env-service.interpolation.env");
             const overrideFile = join(tempDir, "local/env-overrides/env-service.docker-compose.yaml");
 
             expect(output.include).toEqual([{
@@ -243,14 +252,17 @@ describe("DockerComposeFileGenerator", () => {
                 services: { "env-service": { env_file: [envFile] } }
             });
             expect(readFileSync(interpolationFile).toString("utf8")).toContain("A='1'");
-            expect(readFileSync(envFile).toString("utf8")).not.toContain("A=");
+            expect(readFileSync(interpolationFile).toString("utf8")).toContain("B='3'");
             expect(readFileSync(envFile).toString("utf8")).toContain("B='3'");
+            expect(readFileSync(envFile).toString("utf8")).toContain("C='1'");
+            expect(readFileSync(envFile).toString("utf8")).not.toContain("A=");
         });
 
         it("applies the same env file to a service in development mode, using its local compose file", () => {
             mkdirSync(join(tempDir, "repositories/env-repo"), { recursive: true });
             writeFileSync(join(tempDir, ".env"), "A=1");
             writeFileSync(join(tempDir, "repositories/env-repo/chs-dev.env"), "B=3");
+            writeTemplate("B=${B}");
 
             dockerComposeFileGenerator.generateDockerComposeFile([{ ...envService, liveUpdate: true }]);
 
@@ -259,7 +271,7 @@ describe("DockerComposeFileGenerator", () => {
 
             expect(output.include).toEqual([{
                 path: [join(tempDir, "local", "env-service", "docker-compose.yaml"), overrideFile],
-                env_file: [join(tempDir, "local/env-overrides/interpolation.env")]
+                env_file: [join(tempDir, "local/env-overrides/env-service.interpolation.env")]
             }]);
         });
 

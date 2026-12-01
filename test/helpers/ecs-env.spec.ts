@@ -15,12 +15,15 @@ describe("ecs-env", () => {
         mkdirSync(ecsDir("cidev", "ecs-service-configs-dev", "development-eu-west-2"), { recursive: true });
         mkdirSync(ecsDir("live", "ecs-service-configs-production", "live-eu-west-2"), { recursive: true });
         mkdirSync(join(dir, "repositories/svc-repo"), { recursive: true });
-        writeFileSync(join(ecsDir("cidev", "ecs-service-configs-dev", "development-eu-west-2"), "global_vars.env"), [
+        mkdirSync(join(ecsDir("cidev", "ecs-service-configs-dev", "development-eu-west-2"), "vars/services"), { recursive: true });
+        writeFileSync(join(ecsDir("cidev", "ecs-service-configs-dev", "development-eu-west-2"), "vars/services/svc.vars.env"), "KEEP=svcvars\nSVC_ONLY=sv\nGLOBAL_WINS=svc\n");
+        writeFileSync(join(ecsDir("cidev", "ecs-service-configs-dev", "development-eu-west-2"), "vars/global_vars.env"), [
             "ACCOUNT_URL=https://cidev",
             "API_LOCAL_URL=${ACCOUNT_URL}/private",
-            "KEEP=ecs"
+            "GLOBAL_WINS=global"
         ].join("\n"));
-        writeFileSync(join(ecsDir("live", "ecs-service-configs-production", "live-eu-west-2"), "global_vars.env"), "ACCOUNT_URL=https://live\n");
+        mkdirSync(join(ecsDir("live", "ecs-service-configs-production", "live-eu-west-2"), "vars"), { recursive: true });
+        writeFileSync(join(ecsDir("live", "ecs-service-configs-production", "live-eu-west-2"), "vars/global_vars.env"), "ACCOUNT_URL=https://live\n");
         writeFileSync(join(dir, "global.env"), "API_LOCAL_URL=http://local\n");
         writeFileSync(join(dir, ".env"), "SECRET=s3cr$t\n");
         writeFileSync(join(ecsDir("cidev", "ecs-service-configs-dev", "development-eu-west-2"), "svc.env"), [
@@ -28,14 +31,17 @@ describe("ecs-env", () => {
             "ACCOUNTS=${ACCOUNT_URL}/a",
             "TOKEN=${SECRET}",
             "VAULT=${VAULT_ONLY}",
-            "DEFAULTED=${NOPE:-d}"
+            "DEFAULTED=${NOPE:-d}",
+            "FROM_SVC_VARS=${SVC_ONLY}",
+            "KEEP=${KEEP}",
+            "BUILT=${BUILT}"
         ].join("\n"));
         writeFileSync(join(dir, "repositories/svc-repo/chs-dev.env"), "KEEP=local\nBUILT=${KEEP}-x\n");
     });
 
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-    it("injects only ECS service env overridden by chs-dev.env, resolved against the global and shared env", () => {
+    it("injects only the ECS service env, resolved against global vars, service vars, shared env and chs-dev.env in that order", () => {
         const { env, interpolation, unresolved } = resolveServiceEnv(dir, service, shared, { ECS_CONFIG_PATH: "ecs" });
 
         expect(env).toMatchObject({
@@ -43,14 +49,14 @@ describe("ecs-env", () => {
             ACCOUNTS: "https://cidev/a",
             TOKEN: "s3cr$t",
             DEFAULTED: "d",
+            FROM_SVC_VARS: "sv",
             KEEP: "local",
             BUILT: "local-x"
         });
         expect(Object.keys(env).sort()).toEqual(
-            ["ACCOUNTS", "API_LOCAL_URL", "BUILT", "DEFAULTED", "KEEP", "TOKEN", "VAULT"]
+            ["ACCOUNTS", "API_LOCAL_URL", "BUILT", "DEFAULTED", "FROM_SVC_VARS", "KEEP", "TOKEN", "VAULT"]
         );
-        expect(interpolation).toMatchObject({ ACCOUNT_URL: "https://cidev", SECRET: "s3cr$t" });
-        expect(interpolation).not.toHaveProperty("BUILT");
+        expect(interpolation).toMatchObject({ ACCOUNT_URL: "https://cidev", SECRET: "s3cr$t", GLOBAL_WINS: "svc", KEEP: "local", BUILT: "local-x" });
         expect(unresolved).toEqual([{ name: "VAULT_ONLY", layer: "ecs-service" }]);
     });
 

@@ -48,4 +48,4 @@ export const findMissingEnvVars = (
  */
 export const findMissingEcsEnvVars = (
     projectPath: string, services: Pick<Service, "name" | "repository">[], configEnv: Record<string, string> = {}
-): MissingEnvVars => findUnresolved(projectPath, services, configEnv, ["ecs-global", "ecs-service"]);
+): MissingEnvVars => findUnresolved(projectPath, services, configEnv, ["ecs-global", "ecs-vars", "ecs-service"]);

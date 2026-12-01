@@ -10,14 +10,14 @@ import { serviceEnvFilePath } from "./service-repository.js";
 type ConfigEnv = Record<string, string>;
 type ServiceRef = Pick<Service, "name" | "module" | "repository">;
 
-export type EnvLayer = "ecs-global" | "shared" | "ecs-service" | "service";
+export type EnvLayer = "ecs-global" | "ecs-vars" | "shared" | "service" | "ecs-service";
 
 export type UnresolvedReference = { name: string, layer: EnvLayer };
 
 export type ResolvedServiceEnv = {
-    // Variables used only to interpolate: ECS global and shared env files
+    // Variables used to interpolate the ECS service env (and the compose files)
     interpolation: Record<string, string>,
-    // Variables injected in the container: <service>.env and chs-dev.env only
+    // Variables injected in the container: the keys of <service>.env only
     env: Record<string, string>,
     unresolved: UnresolvedReference[]
 };
@@ -123,16 +123,18 @@ const applyLayer = (
 };
 
 /**
- * Resolves the env of a service. The following are sourced in order to
- * build the variables used for interpolation only:
+ * Resolves the env of a service. The following are sourced in order (later
+ * ones win) to build the variables used for interpolation:
  *
- * 1. global_vars.env of the ECS environment
- * 2. the shared project env files (global.env, .env - where the secrets
+ * 1. vars/global_vars.env of the ECS environment
+ * 2. vars/services/<service>.vars.env of the ECS environment
+ * 3. the shared project env files (global.env, .env - where the secrets
  *    retrieved from the param store end up)
+ * 4. chs-dev.env of the service's repository
  *
  * The env injected in the container is just <service>.env of the ECS
- * environment overridden by chs-dev.env of the service's repository, with
- * their references resolved against the variables above.
+ * environment (the template), with its references resolved against the
+ * variables above.
  */
 export const resolveServiceEnv = (
     projectPath: string, service: Pick<Service, "name" | "repository">, sharedFiles: string[], configEnv: ConfigEnv = {}
@@ -140,21 +142,27 @@ export const resolveServiceEnv = (
     const ecsDirectory = ecsEnvDirectory(projectPath, configEnv);
     const unresolved: UnresolvedReference[] = [];
 
-    let interpolation = applyLayer({}, parseEnvFile(join(ecsDirectory, CONSTANTS.ECS_GLOBAL_ENV_FILE)), "ecs-global", unresolved);
+    let interpolation = applyLayer(
+        {}, parseEnvFile(join(ecsDirectory, CONSTANTS.ECS_VARS_DIRECTORY, CONSTANTS.ECS_GLOBAL_ENV_FILE)), "ecs-global", unresolved
+    );
+
+    interpolation = applyLayer(
+        interpolation,
+        parseEnvFile(join(ecsDirectory, CONSTANTS.ECS_VARS_DIRECTORY, CONSTANTS.ECS_SERVICE_VARS_DIRECTORY, `${service.name}${CONSTANTS.ECS_SERVICE_VARS_SUFFIX}`)),
+        "ecs-vars",
+        unresolved
+    );
 
     interpolation = sharedFiles.reduce(
         (vars, file) => applyLayer(vars, parseEnvFile(join(projectPath, file)), "shared", unresolved), interpolation
     );
 
-    const serviceEntries = parseEnvFile(join(ecsDirectory, `${service.name}.env`));
-    const overrideEntries = parseEnvFile(join(projectPath, serviceEnvFilePath(service)));
-    const keys = new Set([...Object.keys(serviceEntries), ...Object.keys(overrideEntries)]);
+    interpolation = applyLayer(interpolation, parseEnvFile(join(projectPath, serviceEnvFilePath(service))), "service", unresolved);
 
-    const resolved = applyLayer(
-        applyLayer(interpolation, serviceEntries, "ecs-service", unresolved), overrideEntries, "service", unresolved
-    );
+    const templateEntries = parseEnvFile(join(ecsDirectory, `${service.name}.env`));
+    const resolved = applyLayer(interpolation, templateEntries, "ecs-service", unresolved);
 
-    const env = Object.fromEntries([...keys].map(key => [key, resolved[key]]));
+    const env = Object.fromEntries(Object.keys(templateEntries).map(key => [key, resolved[key]]));
 
     return { interpolation, env, unresolved };
 };
@@ -192,10 +200,11 @@ export const generatedEnvFilePath = (projectPath: string, service: Pick<Service,
     join(projectPath, CONSTANTS.ENV_OVERRIDES_DIRECTORY, `${service.name}.env`);
 
 /**
- * Path of the generated env file used to interpolate the compose files
+ * Path of the generated env file used to interpolate the compose files of a
+ * service
  */
-export const interpolationEnvFilePath = (projectPath: string): string =>
-    join(projectPath, CONSTANTS.ENV_OVERRIDES_DIRECTORY, "interpolation.env");
+export const interpolationEnvFilePath = (projectPath: string, service: Pick<Service, "name">): string =>
+    join(projectPath, CONSTANTS.ENV_OVERRIDES_DIRECTORY, `${service.name}.interpolation.env`);
 
 /**
  * Writes the container env file of the service and the interpolation env
@@ -209,7 +218,7 @@ export const writeServiceEnvFile = (
     const result: { path?: string, interpolationPath?: string, unresolved: UnresolvedReference[] } = { unresolved };
 
     if (Object.keys(interpolation).length) {
-        result.interpolationPath = interpolationEnvFilePath(projectPath);
+        result.interpolationPath = interpolationEnvFilePath(projectPath, service);
         writeEnvFile(result.interpolationPath, interpolation);
     }
 
