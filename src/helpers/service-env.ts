@@ -12,6 +12,8 @@ export type EnvLayer = "shared" | "service-vars" | "template";
 
 export type UnresolvedReference = { name: string, layer: EnvLayer };
 
+export type OverriddenVariable = { name: string, by: string, over: string };
+
 export type ResolvedServiceEnv = {
     // Variables used to interpolate the template (and the compose files)
     interpolation: Record<string, string>,
@@ -19,7 +21,9 @@ export type ResolvedServiceEnv = {
     env: Record<string, string>,
     // Literal variables of secrets/global.env and secrets/<service>.env
     secrets: { global: Record<string, string>, service: Record<string, string> },
-    unresolved: UnresolvedReference[]
+    unresolved: UnresolvedReference[],
+    // Variables of the secrets files which replace a value set by a file before them
+    overridden: OverriddenVariable[]
 };
 
 // Marks the start of a reference which could not be resolved, so it can be
@@ -105,14 +109,27 @@ export const resolveServiceEnv = (
     const templateEntries = parseEnvFile(join(projectPath, serviceConfigFilePath(service, CONSTANTS.SERVICE_ENV_TEMPLATE)));
     const resolved = applyLayer(interpolation, templateEntries, "template", unresolved);
 
+    const env = Object.fromEntries(Object.keys(templateEntries).map(key => [key, resolved[key]]));
+    const globalSecrets = parseEnvFile(join(projectPath, CONSTANTS.SECRETS_DIRECTORY, CONSTANTS.SECRETS_GLOBAL_FILE));
+    const serviceSecrets = parseEnvFile(join(projectPath, CONSTANTS.SECRETS_DIRECTORY, `${service.name}.env`));
+    const globalName = `${CONSTANTS.SECRETS_DIRECTORY}/${CONSTANTS.SECRETS_GLOBAL_FILE}`;
+    const serviceName = `${CONSTANTS.SECRETS_DIRECTORY}/${service.name}.env`;
+
+    const overridden: OverriddenVariable[] = [
+        ...Object.keys(globalSecrets).filter(name => name in env).map(name => ({ name, by: globalName, over: "the service template" })),
+        ...Object.keys(serviceSecrets).flatMap(name =>
+            name in globalSecrets
+                ? [{ name, by: serviceName, over: globalName }]
+                : name in env ? [{ name, by: serviceName, over: "the service template" }] : []
+        )
+    ];
+
     return {
         interpolation,
-        env: Object.fromEntries(Object.keys(templateEntries).map(key => [key, resolved[key]])),
-        secrets: {
-            global: parseEnvFile(join(projectPath, CONSTANTS.SECRETS_DIRECTORY, CONSTANTS.SECRETS_GLOBAL_FILE)),
-            service: parseEnvFile(join(projectPath, CONSTANTS.SECRETS_DIRECTORY, `${service.name}.env`))
-        },
-        unresolved
+        env,
+        secrets: { global: globalSecrets, service: serviceSecrets },
+        unresolved,
+        overridden
     };
 };
 
@@ -162,25 +179,24 @@ export type WrittenServiceEnv = {
     // env_file entries of the container, later ones win: the resolved
     // template, then the global secrets, then the service secrets
     envFiles: string[],
-    interpolationPath?: string,
+    interpolationPath: string,
     unresolved: UnresolvedReference[]
 };
 
 /**
  * Writes the container env files of the service (the resolved template and
  * literal copies of its secrets, so compose does not interpolate them) and
- * the interpolation env file. Nothing is written for empty sets of variables.
+ * the interpolation env file. The files are always written, even when empty,
+ * so the paths referenced by the generated compose files stay valid and a
+ * later refresh (see up) picks up variables added afterwards.
  */
 export const writeServiceEnvFile = (
     projectPath: string, service: ServiceRef, sharedFiles: string[]
 ): WrittenServiceEnv => {
     const { env, interpolation, secrets, unresolved } = resolveServiceEnv(projectPath, service, sharedFiles);
-    const result: WrittenServiceEnv = { envFiles: [], unresolved };
+    const result: WrittenServiceEnv = { envFiles: [], interpolationPath: interpolationEnvFilePath(projectPath, service), unresolved };
 
-    if (Object.keys(interpolation).length) {
-        result.interpolationPath = interpolationEnvFilePath(projectPath, service);
-        writeEnvFile(result.interpolationPath, interpolation);
-    }
+    writeEnvFile(result.interpolationPath, interpolation);
 
     const files: [string, Record<string, string>][] = [
         [generatedEnvFilePath(projectPath, service), env],
@@ -189,10 +205,8 @@ export const writeServiceEnvFile = (
     ];
 
     files.forEach(([path, entries]) => {
-        if (Object.keys(entries).length) {
-            writeEnvFile(path, entries);
-            result.envFiles.push(path);
-        }
+        writeEnvFile(path, entries);
+        result.envFiles.push(path);
     });
 
     return result;

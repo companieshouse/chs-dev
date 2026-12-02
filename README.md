@@ -837,12 +837,17 @@ chs-dev builds these generated files in `local/env-overrides/`:
   `VAR=value` assignments: no interpolation is applied to them.
 
 The `env_file` of the container is, in order (later ones win), the resolved
-template, the global secrets and the service secrets. Files that do not exist
-or are empty are skipped. Infrastructure services (e.g. redis, mongo) are not
+template, the global secrets and the service secrets. `up` warns when a
+variable of a secrets file replaces one defined earlier in that list. The files are always written (empty when there is nothing to put in them), so
+their paths stay valid. Infrastructure services (e.g. redis, mongo) are not
 given an env file.
 
-The generated files are refreshed by `up` after the init script has run, and
-must not be edited manually.
+These files are a snapshot of the original ones (`global.env`, `.env`,
+`service.vars`, `service.env`, `secrets/*`) taken when the compose file is
+generated (e.g. `chs-dev services enable`). `chs-dev up` regenerates them
+after the init script has run, so changes made to the originals take effect on
+the next `up`; running `docker compose` directly uses the last generated copy.
+They must not be edited manually.
 
 Before starting, `chs-dev up` checks that:
 

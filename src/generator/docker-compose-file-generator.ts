@@ -249,13 +249,11 @@ export class DockerComposeFileGenerator extends AbstractFileGenerator {
                     this.path, service, this.sharedEnvFiles
                 );
 
-                if (interpolationPath && !interpolationEnvFiles.includes(interpolationPath)) {
+                if (!interpolationEnvFiles.includes(interpolationPath)) {
                     interpolationEnvFiles.push(interpolationPath);
                 }
 
-                if (serviceEnvFiles.length) {
-                    envFiles.set(service.name, serviceEnvFiles);
-                }
+                envFiles.set(service.name, serviceEnvFiles);
             });
 
         const overridesDirectory = join(this.path, CONSTANTS.ENV_OVERRIDES_DIRECTORY);

@@ -265,6 +265,20 @@ describe("DockerComposeFileGenerator", () => {
             expect(readFileSync(serviceSecrets).toString("utf8")).toContain("S='$s'");
         });
 
+        it("references env files even when empty, so values added later are picked up by a refresh", () => {
+            dockerComposeFileGenerator.generateDockerComposeFile([envService]);
+
+            const overrides = join(tempDir, "local/env-overrides");
+            const override = parse(readFileSync(join(overrides, "env-service.docker-compose.yaml")).toString("utf8"));
+
+            expect(override.services["env-service"].env_file).toEqual([
+                join(overrides, "env-service.env"),
+                join(overrides, "global.secrets.env"),
+                join(overrides, "env-service.secrets.env")
+            ]);
+            override.services["env-service"].env_file.forEach((file: string) => expect(existsSync(file)).toBe(true));
+        });
+
         it("applies the same env file to a service in development mode, using its local compose file", () => {
             mkdirSync(join(tempDir, "repositories/env-repo"), { recursive: true });
             writeFileSync(join(tempDir, ".env"), "A=1");
@@ -298,14 +312,16 @@ describe("DockerComposeFileGenerator", () => {
             const output = parse(readFileSync(join(tempDir, "docker-compose.yaml")).toString("utf8"));
             const tagFile = join(tempDir, "local/env-overrides/env-repo.tag.env");
 
-            expect(output.include[0].env_file).toEqual([tagFile]);
+            expect(output.include[0].env_file).toEqual([
+                join(tempDir, "local/env-overrides/env-service.interpolation.env"), tagFile
+            ]);
             expect(readFileSync(tagFile).toString("utf8").trim()).toBe("TAG=2.1.533");
         });
     });
 
     describe("generateDockerComposeFile without env", () => {
         it("includes the service by path only", () => {
-            const service = { ...services[0], name: "env-service", source: "x.docker-compose.yaml", liveUpdate: false } as unknown as Service & { liveUpdate: boolean };
+            const service = { ...services[0], name: "env-service", module: "infrastructure", source: "x.docker-compose.yaml", liveUpdate: false } as unknown as Service & { liveUpdate: boolean };
 
             dockerComposeFileGenerator.generateDockerComposeFile([service]);
             expect(parse(readFileSync(join(tempDir, "docker-compose.yaml")).toString("utf8")).include)
@@ -620,7 +636,7 @@ describe("DockerComposeFileGenerator", () => {
 
             const runnableServices = [mockServices[1], mockServices[2]];
             dockerComposeOutput.include = dockerComposeOutput.include.map(
-                (path) => path.split(tempDir)[1]
+                (entry) => (typeof entry === "string" ? entry : entry.path[0]).split(tempDir)[1]
             );
 
             runnableServices.forEach((service) => {

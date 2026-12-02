@@ -1,6 +1,6 @@
 import CONSTANTS from "../model/Constants.js";
 import Service from "../model/Service.js";
-import { resolveServiceEnv } from "./service-env.js";
+import { OverriddenVariable, resolveServiceEnv } from "./service-env.js";
 
 export type MissingEnvVars = Record<string, string[]>;
 
@@ -34,3 +34,19 @@ export const findMissingEnvVars = (
         }
         return missing;
     }, {} as MissingEnvVars);
+
+/**
+ * Finds, per service, the variables of the secrets files which silently
+ * replace a value defined earlier in the env_file list of the container
+ */
+export const findOverriddenEnvVars = (
+    projectPath: string, services: Pick<Service, "name" | "repository">[], configEnv: Record<string, string> = {}
+): Record<string, OverriddenVariable[]> =>
+    services.reduce((result, service) => {
+        const { overridden } = resolveServiceEnv(projectPath, service, sharedEnvFiles(configEnv));
+
+        if (overridden.length) {
+            result[service.name] = overridden;
+        }
+        return result;
+    }, {} as Record<string, OverriddenVariable[]>);

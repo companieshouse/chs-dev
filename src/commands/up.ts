@@ -17,7 +17,7 @@ import { StateManager } from "../state/state-manager.js";
 import Service from "../model/Service.js";
 import { greenBright } from "ansis";
 import { OtelGenerator } from "../generator/otel-generator.js";
-import { findMissingEnvVars, sharedEnvFiles } from "../helpers/missing-env-vars.js";
+import { findMissingEnvVars, findOverriddenEnvVars, sharedEnvFiles } from "../helpers/missing-env-vars.js";
 import { writeServiceEnvFile } from "../helpers/service-env.js";
 import { findMissingRepositories, requiresRepository } from "../helpers/service-repository.js";
 import { ServiceLoader } from "../run/service-loader.js";
@@ -219,6 +219,16 @@ export default class Up extends Command {
         services.filter(requiresRepository).forEach(service => writeServiceEnvFile(
             this.chsDevConfig.projectPath, service, sharedEnvFiles(this.chsDevConfig.env)
         ));
+
+        const overridden = Object.entries(
+            findOverriddenEnvVars(this.chsDevConfig.projectPath, services.filter(requiresRepository), this.chsDevConfig.env)
+        ).flatMap(([service, entries]) => entries.map(
+            ({ name, by, over }) => `  ${service}: ${name} from ${by} replaces the value in ${over}`
+        ));
+
+        if (overridden.length) {
+            this.warn(`Variables defined more than once in the container env (the last definition wins):\n${overridden.join("\n")}`);
+        }
 
         const missing = findMissingEnvVars(
             this.chsDevConfig.projectPath, services, this.chsDevConfig.env
