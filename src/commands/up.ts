@@ -17,8 +17,8 @@ import { StateManager } from "../state/state-manager.js";
 import Service from "../model/Service.js";
 import { greenBright } from "ansis";
 import { OtelGenerator } from "../generator/otel-generator.js";
-import { findMissingEcsEnvVars, findMissingEnvVars, sharedEnvFiles } from "../helpers/missing-env-vars.js";
-import { ecsEnvName, updateEcsConfig, writeServiceEnvFile } from "../helpers/ecs-env.js";
+import { findMissingEnvVars, sharedEnvFiles } from "../helpers/missing-env-vars.js";
+import { writeServiceEnvFile } from "../helpers/service-env.js";
 import { findMissingRepositories, requiresRepository } from "../helpers/service-repository.js";
 import { ServiceLoader } from "../run/service-loader.js";
 import { documentationLink } from "../helpers/link.js";
@@ -150,13 +150,6 @@ export default class Up extends Command {
         await this.permanentRepositories.ensureAllExistAndAreUpToDate();
         ux.action.stop();
 
-        ux.action.start(`Updating the ECS config of ${ecsEnvName(this.chsDevConfig.env)}`);
-        const ecsUpdateIssue = updateEcsConfig(this.chsDevConfig.projectPath, this.chsDevConfig.env);
-        ux.action.stop(ecsUpdateIssue ? "skipped" : undefined);
-        if (ecsUpdateIssue) {
-            this.warn(`ECS config not updated: ${ecsUpdateIssue}`);
-        }
-
         let customInitOutput = "";
         ux.action.start("Running init shell script");
         try {
@@ -192,8 +185,8 @@ export default class Up extends Command {
     }
 
     /**
-     * Fails fast when a service env file (repositories/<repository>/chs-dev.env)
-     * references variables, typically secrets, that are not defined
+     * Refreshes the env files of the services and warns about the variables,
+     * referenced by their service-config, that are not defined
      */
     private checkServiceEnvVars (): void {
         const state = this.stateManager.snapshot;
@@ -213,7 +206,7 @@ export default class Up extends Command {
 
         if (missingRepositories.length) {
             this.error(
-                `Repositories not cloned under repositories/, so their chs-dev.env cannot be read:\n${missingRepositories.join("\n")}`,
+                `Repositories not cloned under repositories/, so their service-config cannot be read:\n${missingRepositories.join("\n")}`,
                 {
                     suggestions: [
                         "Clone the repositories listed above into the repositories folder, then run again"
@@ -224,16 +217,8 @@ export default class Up extends Command {
 
         // The init script can add secrets to .env, so the env files are refreshed here
         services.filter(requiresRepository).forEach(service => writeServiceEnvFile(
-            this.chsDevConfig.projectPath, service, sharedEnvFiles(this.chsDevConfig.env), this.chsDevConfig.env
+            this.chsDevConfig.projectPath, service, sharedEnvFiles(this.chsDevConfig.env)
         ));
-
-        const missingEcs = Object.entries(
-            findMissingEcsEnvVars(this.chsDevConfig.projectPath, services.filter(requiresRepository), this.chsDevConfig.env)
-        ).map(([service, names]) => `  ${service}: ${names.join(", ")}`);
-
-        if (missingEcs.length) {
-            this.warn(`Variables referenced by the ECS env files which are not defined (left for compose to interpolate):\n${missingEcs.join("\n")}`);
-        }
 
         const missing = findMissingEnvVars(
             this.chsDevConfig.projectPath, services, this.chsDevConfig.env
@@ -244,14 +229,7 @@ export default class Up extends Command {
         );
 
         if (lines.length) {
-            this.error(
-                `Missing environment variables required by service env files:\n${lines.join("\n")}`,
-                {
-                    suggestions: [
-                        "Define them in .env (e.g. via the init script loading the AWS param store) or global.env, then run again"
-                    ]
-                }
-            );
+            this.warn(`Variables referenced by the service env files which are not defined (left for compose to interpolate):\n${lines.join("\n")}`);
         }
     }
 

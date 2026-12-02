@@ -165,7 +165,7 @@ Manually deactivated services:",
   ],
   [
     "
-⚠ Required repositories not cloned under repositories/ (docker compose cannot read their chs-dev.env):",
+⚠ Required repositories not cloned under repositories/ (docker compose cannot read their service-config):",
   ],
   [
     " - repo2 (used by service-two)",
@@ -240,7 +240,7 @@ Manually deactivated services:",
   ],
   [
     "
-⚠ Required repositories not cloned under repositories/ (docker compose cannot read their chs-dev.env):",
+⚠ Required repositories not cloned under repositories/ (docker compose cannot read their service-config):",
   ],
   [
     " - repo2 (used by service-two)",
@@ -315,7 +315,7 @@ Manually deactivated services:",
   ],
   [
     "
-⚠ Required repositories not cloned under repositories/ (docker compose cannot read their chs-dev.env):",
+⚠ Required repositories not cloned under repositories/ (docker compose cannot read their service-config):",
   ],
   [
     " - repo2 (used by service-two)",

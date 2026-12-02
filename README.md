@@ -817,44 +817,29 @@ within the current working directory.
 
 The generated Docker Compose file uses the Compose
 [`include`](https://docs.docker.com/compose/how-tos/multiple-compose-files/include/)
-feature to bring in each service's compose file. chs-dev builds two kinds of
-generated env file in `local/env-overrides/`:
+feature to bring in each service's compose file. Each service's repository
+provides its env template in `repositories/<repository>/service-config/`.
+chs-dev builds these generated files in `local/env-overrides/`:
 
-* `<service>.interpolation.env`, used to interpolate the compose files. It is
-  the variables used to resolve the ECS service env, made by sourcing, in
-  order (later ones win):
-  1. `vars/global_vars.env` of the ECS environment being mimicked
-  2. `vars/services/<service>.vars.env` of the ECS environment
-  3. the shared project files: `global.env`, then `.env` (where the init script
-     loading the AWS param store adds the secrets)
-  4. `chs-dev.env` (root of the service's repository, i.e.
-     `repositories/<repository>/chs-dev.env`)
-* `<service>.env`, the `env_file` injected in the container. It holds only the
-  keys of `<service>.env` of the ECS environment (the template; the compose
-  service name must be the same as the ECS env file name), with their values
-  resolved against the variables above. Variables defined only in the layers
-  above are not injected unless the template references them.
+* `<service>.interpolation.env`, used to interpolate the compose files and the
+  template. Made by sourcing, in order (later ones win):
+  1. the files of `env.COMPOSE_ENV_FILES` in `chs-dev/config.yaml`
+     (a comma-separated list of file names, default `global.env,.env`; the
+     init script loading the AWS param store adds the secrets to `.env`)
+  2. `service-config/profiles/local/service.vars` of the service's repository
+* `<service>.env`, the resolved template: `service-config/service.env` of the
+  repository, with its `${VAR}` references (also `${VAR:-default}`,
+  `${VAR:+alt}`) resolved against the variables above and the template's own
+  earlier entries. Variables defined only in the interpolation layers are not
+  injected unless the template references them.
+* `global.secrets.env` and `<service>.secrets.env`, literal copies of
+  `secrets/global.env` and `secrets/<service>.env`. These contain plain
+  `VAR=value` assignments: no interpolation is applied to them.
 
-The `${VAR}` references (also `${VAR:-default}`, `${VAR:+alt}`) of the template
-are resolved against those variables (and the template's own earlier entries),
-so an ECS service file such as `API_URL="${API_LOCAL_URL}"` picks up the local
-override of `API_LOCAL_URL` in `global.env` or `chs-dev.env`, without the
-container receiving all the global variables.
-
-The ECS environment is selected with `ECS_ENV` (`cidev` - default, `staging`
-or `live`) and the folder holding the clones of the ECS config repositories
-with `ECS_CONFIG_PATH` (default `ecs-config` in the project), both set in the
-`env` section of `chs-dev/config.yaml`. The expected layout is:
-
-* `cidev`: `<ECS_CONFIG_PATH>/ecs-service-configs-dev/development-eu-west-2/cidev`
-* `staging`: `<ECS_CONFIG_PATH>/ecs-service-configs-production/staging-eu-west-2/staging`
-* `live`: `<ECS_CONFIG_PATH>/ecs-service-configs-production/live-eu-west-2/live`
-
-`chs-dev up` runs `git pull --ff-only` on the repository in use (a failure is
-only a warning). The shared files can be changed by setting
-`COMPOSE_ENV_FILES` (a comma-separated list of file names, later files win);
-the default is `global.env,.env`. Files that do not exist are skipped.
-Infrastructure services (e.g. redis, mongo) are not given an env file.
+The `env_file` of the container is, in order (later ones win), the resolved
+template, the global secrets and the service secrets. Files that do not exist
+or are empty are skipped. Infrastructure services (e.g. redis, mongo) are not
+given an env file.
 
 The generated files are refreshed by `up` after the init script has run, and
 must not be edited manually.
@@ -863,12 +848,11 @@ Before starting, `chs-dev up` checks that:
 
 * the repositories of all enabled (non-excluded) services are cloned under
   `repositories/`; infrastructure services are skipped
-* every variable referenced by a service's `chs-dev.env` (typically secrets) is
-  defined in a layer below it or in `chs-dev/config.yaml`
+* every variable referenced by the shared env files, `service.vars` or the
+  template is defined in a layer below it or in the process environment
 
-`up` stops and lists what is missing if either check fails. Variables
-referenced by the ECS env files but not defined (e.g. secrets only injected
-by Vault in ECS) are only reported as a warning and left to compose to
+`up` stops and lists the missing repositories if the first check fails.
+Undefined variables are only reported as a warning and left to compose to
 interpolate.
 
 While starting, `up` also ensures the repositories of the services in the

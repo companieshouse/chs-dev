@@ -1,3 +1,4 @@
+/* eslint-disable no-template-curly-in-string */
 import { afterAll, beforeAll, expect, jest } from "@jest/globals";
 
 import fs, { copyFileSync, Dirent, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
@@ -220,22 +221,24 @@ describe("DockerComposeFileGenerator", () => {
             rmSync(join(tempDir, ".env"), { force: true });
             rmSync(join(tempDir, "global.env"), { force: true });
             rmSync(join(tempDir, "repositories"), { recursive: true, force: true });
-            rmSync(join(tempDir, "ecs-config"), { recursive: true, force: true });
+            rmSync(join(tempDir, "secrets"), { recursive: true, force: true });
         });
 
         const writeTemplate = (content: string) => {
-            const ecsDirectory = join(tempDir, "ecs-config/ecs-service-configs-dev/development-eu-west-2/cidev");
+            const configDirectory = join(tempDir, "repositories/env-repo/service-config");
 
-            mkdirSync(ecsDirectory, { recursive: true });
-            writeFileSync(join(ecsDirectory, "env-service.env"), content);
+            mkdirSync(join(configDirectory, "profiles/local"), { recursive: true });
+            writeFileSync(join(configDirectory, "service.env"), content);
         };
 
-        it("interpolates with the shared env and sets only the service env as env_file of the service", () => {
-            mkdirSync(join(tempDir, "repositories/env-repo"), { recursive: true });
+        it("interpolates with the shared env and local vars, and sets the template and the literal secrets as env_file of the service", () => {
+            mkdirSync(join(tempDir, "secrets"), { recursive: true });
+            writeFileSync(join(tempDir, "secrets/global.env"), "G=$g");
+            writeFileSync(join(tempDir, "secrets/env-service.env"), "S=$s");
             writeFileSync(join(tempDir, ".env"), "A=1");
             writeFileSync(join(tempDir, "global.env"), "A=2");
-            writeFileSync(join(tempDir, "repositories/env-repo/chs-dev.env"), "B=3");
             writeTemplate("B=${B}\nC=${A}");
+            writeFileSync(join(tempDir, "repositories/env-repo/service-config/profiles/local/service.vars"), "B=3");
 
             dockerComposeFileGenerator.generateDockerComposeFile([envService]);
 
@@ -243,26 +246,30 @@ describe("DockerComposeFileGenerator", () => {
             const envFile = join(tempDir, "local/env-overrides/env-service.env");
             const interpolationFile = join(tempDir, "local/env-overrides/env-service.interpolation.env");
             const overrideFile = join(tempDir, "local/env-overrides/env-service.docker-compose.yaml");
+            const globalSecrets = join(tempDir, "local/env-overrides/global.secrets.env");
+            const serviceSecrets = join(tempDir, "local/env-overrides/env-service.secrets.env");
 
             expect(output.include).toEqual([{
                 path: [envService.source, overrideFile],
                 env_file: [interpolationFile]
             }]);
             expect(parse(readFileSync(overrideFile).toString("utf8"))).toEqual({
-                services: { "env-service": { env_file: [envFile] } }
+                services: { "env-service": { env_file: [envFile, globalSecrets, serviceSecrets] } }
             });
             expect(readFileSync(interpolationFile).toString("utf8")).toContain("A='1'");
             expect(readFileSync(interpolationFile).toString("utf8")).toContain("B='3'");
             expect(readFileSync(envFile).toString("utf8")).toContain("B='3'");
             expect(readFileSync(envFile).toString("utf8")).toContain("C='1'");
             expect(readFileSync(envFile).toString("utf8")).not.toContain("A=");
+            expect(readFileSync(globalSecrets).toString("utf8")).toContain("G='$g'");
+            expect(readFileSync(serviceSecrets).toString("utf8")).toContain("S='$s'");
         });
 
         it("applies the same env file to a service in development mode, using its local compose file", () => {
             mkdirSync(join(tempDir, "repositories/env-repo"), { recursive: true });
             writeFileSync(join(tempDir, ".env"), "A=1");
-            writeFileSync(join(tempDir, "repositories/env-repo/chs-dev.env"), "B=3");
             writeTemplate("B=${B}");
+            writeFileSync(join(tempDir, "repositories/env-repo/service-config/profiles/local/service.vars"), "B=3");
 
             dockerComposeFileGenerator.generateDockerComposeFile([{ ...envService, liveUpdate: true }]);
 

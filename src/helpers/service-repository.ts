@@ -19,11 +19,11 @@ export const repositoryName = (service: Pick<Service, "name" | "repository">): s
 };
 
 /**
- * Path, relative to the project, of the env file provided by the repository
- * of the service
+ * Path, relative to the project, of a file in the service-config folder of
+ * the repository of the service
  */
-export const serviceEnvFilePath = (service: Pick<Service, "name" | "repository">): string =>
-    join("repositories", repositoryName(service), CONSTANTS.SERVICE_ENV_FILE);
+export const serviceConfigFilePath = (service: Pick<Service, "name" | "repository">, file: string): string =>
+    join("repositories", repositoryName(service), CONSTANTS.SERVICE_CONFIG_DIRECTORY, file);
 
 export const MISSING_REPOSITORY = "missing";
 

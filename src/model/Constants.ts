@@ -14,10 +14,21 @@ export const CONSTANTS = {
     OTEL_DOCKER_COMPOSE_FILE: "services/infrastructure/open-telemetry/open-telemetry.docker-compose.yaml",
 
     /**
-     * Name of the env file, at the root of a repository, holding the
-     * service's local environment variables
+     * Folder, at the root of a service's repository, holding its config
      */
-    SERVICE_ENV_FILE: "chs-dev.env",
+    SERVICE_CONFIG_DIRECTORY: "service-config",
+
+    /**
+     * Template (within the service config folder) of the env injected in the
+     * container of the service
+     */
+    SERVICE_ENV_TEMPLATE: "service.env",
+
+    /**
+     * File (within the service config folder) with the local values used to
+     * interpolate the template
+     */
+    SERVICE_LOCAL_VARS: "profiles/local/service.vars",
 
     /**
      * Names of the env files, at the root of the project, shared by all the
@@ -26,43 +37,11 @@ export const CONSTANTS = {
     DEFAULT_COMPOSE_ENV_FILES: ["global.env", ".env"],
 
     /**
-     * ECS environments the service env can mimic: the repository (under the
-     * ECS config folder) and the directory within it holding the env files
+     * Folder, within the project, holding the secrets (literal VAR=value
+     * files): global.env for all the services and <service>.env for each one
      */
-    ECS_ENVIRONMENTS: {
-        cidev: { repository: "ecs-service-configs-dev", directory: "development-eu-west-2/cidev" },
-        staging: { repository: "ecs-service-configs-production", directory: "staging-eu-west-2/staging" },
-        live: { repository: "ecs-service-configs-production", directory: "live-eu-west-2/live" }
-    } as Record<string, { repository: string, directory: string }>,
-
-    /**
-     * ECS environment used when ECS_ENV is not set
-     */
-    DEFAULT_ECS_ENV: "cidev",
-
-    /**
-     * Folder, within the project, holding the clones of the ECS config
-     * repositories, unless ECS_CONFIG_PATH is set
-     */
-    DEFAULT_ECS_CONFIG_PATH: "ecs-config",
-
-    /**
-     * Directory, within the ECS environment directory, holding the variables
-     * used to interpolate the ECS service env files
-     */
-    ECS_VARS_DIRECTORY: "vars",
-
-    /**
-     * Env file, within the vars directory, shared by all services
-     */
-    ECS_GLOBAL_ENV_FILE: "global_vars.env",
-
-    /**
-     * Directory, within the vars directory, and file suffix of the variables
-     * of each service
-     */
-    ECS_SERVICE_VARS_DIRECTORY: "services",
-    ECS_SERVICE_VARS_SUFFIX: ".vars.env",
+    SECRETS_DIRECTORY: "secrets",
+    SECRETS_GLOBAL_FILE: "global.env",
 
     /**
      * Directory, within the project, for the generated compose files which

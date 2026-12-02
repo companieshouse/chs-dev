@@ -5,7 +5,7 @@ import yaml from "yaml";
 import { deduplicate } from "../helpers/array-reducers.js";
 import { getInitialDockerComposeFile } from "../helpers/docker-compose-file.js";
 import { getAllFilesInDirectory } from "../helpers/file-utils.js";
-import { writeServiceEnvFile } from "../helpers/ecs-env.js";
+import { writeServiceEnvFile } from "../helpers/service-env.js";
 import { latestReleaseTag, repositoryName, requiresRepository, tagEnvFilePath } from "../helpers/service-repository.js";
 import CONSTANTS from "../model/Constants.js";
 import { DockerComposeSpec, IncludeEntry } from "../model/DockerComposeSpec.js";
@@ -20,8 +20,7 @@ export class DockerComposeFileGenerator extends AbstractFileGenerator {
 
     constructor (
         path: string,
-        private readonly sharedEnvFiles: string[] = CONSTANTS.DEFAULT_COMPOSE_ENV_FILES,
-        private readonly configEnv: Record<string, string> = {}
+        private readonly sharedEnvFiles: string[] = CONSTANTS.DEFAULT_COMPOSE_ENV_FILES
     ) {
         super(path, "docker-compose.yaml");
     }
@@ -229,10 +228,11 @@ export class DockerComposeFileGenerator extends AbstractFileGenerator {
 
     /**
      * Creates the include entry for a service compose file. The env of each
-     * service is resolved (see resolveServiceEnv): the ECS global and shared
-     * env files are used only to interpolate the included file, while the
-     * env_file of the service, set through a generated override file, holds
-     * just the ECS service env overridden by chs-dev.env.
+     * service is resolved (see resolveServiceEnv): the shared env files and
+     * the local service vars are used only to interpolate the included file
+     * and the service template, while the env_file of the service, set
+     * through a generated override file, holds the resolved template followed
+     * by the literal secrets.
      * Infrastructure services, and those with no env, are included by path only.
      *
      * @param composeFile - path to the compose file to include.
@@ -245,16 +245,16 @@ export class DockerComposeFileGenerator extends AbstractFileGenerator {
         services
             .filter(service => service.module !== "infrastructure")
             .forEach(service => {
-                const { path, interpolationPath } = writeServiceEnvFile(
-                    this.path, service, this.sharedEnvFiles, this.configEnv
+                const { envFiles: serviceEnvFiles, interpolationPath } = writeServiceEnvFile(
+                    this.path, service, this.sharedEnvFiles
                 );
 
                 if (interpolationPath && !interpolationEnvFiles.includes(interpolationPath)) {
                     interpolationEnvFiles.push(interpolationPath);
                 }
 
-                if (path) {
-                    envFiles.set(service.name, [path]);
+                if (serviceEnvFiles.length) {
+                    envFiles.set(service.name, serviceEnvFiles);
                 }
             });
 

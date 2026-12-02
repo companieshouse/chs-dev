@@ -215,7 +215,7 @@ export default class Status extends Command {
         const missing = Object.entries(missingRepositories);
 
         if (missing.length) {
-            this.log(yellow(`\n⚠ Required repositories not cloned under repositories/ (docker compose cannot read their chs-dev.env):`));
+            this.log(yellow(`\n⚠ Required repositories not cloned under repositories/ (docker compose cannot read their service-config):`));
             for (const [repository, names] of missing) {
                 this.log(red(` - ${repository} (used by ${names.join(", ")})`));
             }
