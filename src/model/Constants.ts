@@ -44,6 +44,12 @@ export const CONSTANTS = {
     SECRETS_GLOBAL_FILE: "global.env",
 
     /**
+     * Folder, under ~/docker-chs-development, where the <service>.env files
+     * with the secrets from AWS Parameter Store are written
+     */
+    LOCAL_SECRETS_DIRECTORY: "local-secrets",
+
+    /**
      * Directory, within the project, for the generated compose files which
      * add the env files to the included services
      */

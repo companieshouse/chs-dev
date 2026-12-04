@@ -18,6 +18,7 @@ import Service from "../model/Service.js";
 import { greenBright } from "ansis";
 import { OtelGenerator } from "../generator/otel-generator.js";
 import { findMissingEnvVars, findOverriddenEnvVars, sharedEnvFiles } from "../helpers/missing-env-vars.js";
+import { isModuleService, writeServiceSecrets } from "../helpers/aws-secrets.js";
 import { writeServiceEnvFile } from "../helpers/service-env.js";
 import { findMissingRepositories, requiresRepository } from "../helpers/service-repository.js";
 import { ServiceLoader } from "../run/service-loader.js";
@@ -164,6 +165,7 @@ export default class Up extends Command {
         this.log(customInitOutput);
 
         this.checkServiceEnvVars();
+        this.fetchModuleServiceSecrets();
 
         ux.action.start(`Running chs-dev environment: ${basename(this.chsDevConfig.projectPath)}`);
         try {
@@ -241,6 +243,27 @@ export default class Up extends Command {
         if (lines.length) {
             this.warn(`Variables referenced by the service env files which are not defined (left for compose to interpolate):\n${lines.join("\n")}`);
         }
+    }
+
+    /**
+     * Writes <service>.env files, from the AWS Parameter Store secrets, for the
+     * services defined under services/modules
+     */
+    private fetchModuleServiceSecrets (): void {
+        const state = this.stateManager.snapshot;
+        const excluded = state.excludedServices ?? [];
+        const services = new ServiceLoader(this.inventory).loadServices(state)
+            .filter(service => !excluded.includes(service.name) && isModuleService(service));
+
+        ux.action.start(`Fetching secrets from AWS Parameter Store (profile: ${process.env.AWS_PROFILE ?? "default"})`);
+        for (const service of services) {
+            try {
+                writeServiceSecrets(service.name);
+            } catch (error) {
+                this.warn(`Failed to fetch secrets for ${service.name}: ${(error as Error).message}`);
+            }
+        }
+        ux.action.stop();
     }
 
     private get hasServicesInDevelopmentMode (): boolean {
