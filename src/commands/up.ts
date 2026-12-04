@@ -52,6 +52,11 @@ export default class Up extends Command {
             aliases: ["env"],
             description: "Set the environment to mimic, this will determine which versions of images are pulled",
             options: ["cidev", "staging", "live"]
+        }),
+        "pull-secrets": Flags.boolean({
+            aliases: ["pull-secrets"],
+            default: false,
+            description: "Download secrets from AWS Parameter Store into local env files before starting"
         })
     };
 
@@ -59,7 +64,8 @@ export default class Up extends Command {
         "$ chs-dev up",
         "$ chs-dev up --otel",
         "$ chs-dev up --no-otel",
-        "$ chs-dev up --env cidev"
+        "$ chs-dev up --env cidev",
+        "$ chs-dev up --pull-secrets"
     ];
 
     private readonly dependencyCache: DependencyCache;
@@ -165,7 +171,9 @@ export default class Up extends Command {
         this.log(customInitOutput);
 
         this.checkServiceEnvVars();
-        this.fetchModuleServiceSecrets();
+        if (flags["pull-secrets"]) {
+            this.fetchModuleServiceSecrets();
+        }
 
         ux.action.start(`Running chs-dev environment: ${basename(this.chsDevConfig.projectPath)}`);
         try {
@@ -247,20 +255,23 @@ export default class Up extends Command {
 
     /**
      * Writes <service>.env files, from the AWS Parameter Store secrets, for the
-     * services defined under services/modules
+     * services defined under services/modules and the global ones
      */
     private fetchModuleServiceSecrets (): void {
         const state = this.stateManager.snapshot;
         const excluded = state.excludedServices ?? [];
-        const services = new ServiceLoader(this.inventory).loadServices(state)
-            .filter(service => !excluded.includes(service.name) && isModuleService(service));
+        const moduleServices = new ServiceLoader(this.inventory).loadServices(state)
+            .filter(service => !excluded.includes(service.name) && isModuleService(service))
+            .map(service => service.name);
+        // "global" yields global.env from /global-cidev/
+        const services = ["global", ...moduleServices];
 
         ux.action.start(`Fetching secrets from AWS Parameter Store (profile: ${process.env.AWS_PROFILE ?? "default"})`);
         for (const service of services) {
             try {
-                writeServiceSecrets(service.name);
+                writeServiceSecrets(service);
             } catch (error) {
-                this.warn(`Failed to fetch secrets for ${service.name}: ${(error as Error).message}`);
+                this.warn(`Failed to fetch secrets for ${service}: ${(error as Error).message}`);
             }
         }
         ux.action.stop();

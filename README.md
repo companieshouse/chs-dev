@@ -773,13 +773,14 @@ Brings up the docker-chs-development environment
 
 ```
 USAGE
-  $ chs-dev up [--otel] [--no-otel] [--env cidev|staging|live]
+  $ chs-dev up [--otel] [--no-otel] [--env cidev|staging|live] [--pull-secrets]
 
 FLAGS
   --env=<option>  Set the environment to mimic, this will determine which versions of images are pulled
                   <options: cidev|staging|live>
   --no-otel       Disable OpenTelemetry for tracing
   --otel          Enable OpenTelemetry for tracing
+  --pull-secrets  Download secrets from AWS Parameter Store into local env files before starting
 
 DESCRIPTION
   Brings up the docker-chs-development environment
@@ -792,6 +793,8 @@ EXAMPLES
   $ chs-dev up --no-otel
 
   $ chs-dev up --env cidev
+
+  $ chs-dev up --pull-secrets
 ```
 <!-- commandsstop -->
 
