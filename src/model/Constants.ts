@@ -40,7 +40,7 @@ export const CONSTANTS = {
      * Folder, within the project, holding the secrets (literal VAR=value
      * files): global.env for all the services and <service>.env for each one
      */
-    SECRETS_DIRECTORY: "secrets",
+    SECRETS_DIRECTORY: "local-secrets",
     SECRETS_GLOBAL_FILE: "global.env",
 
     /**

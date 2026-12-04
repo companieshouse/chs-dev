@@ -19,7 +19,7 @@ export type ResolvedServiceEnv = {
     interpolation: Record<string, string>,
     // Variables injected in the container: the keys of the template only
     env: Record<string, string>,
-    // Literal variables of secrets/global.env and secrets/<service>.env
+    // Literal variables of local-secrets/global.env and local-secrets/<service>.env
     secrets: { global: Record<string, string>, service: Record<string, string> },
     unresolved: UnresolvedReference[],
     // Variables of the secrets files which replace a value set by a file before them
@@ -87,8 +87,8 @@ const applyLayer = (
  *
  * The env injected in the container is service-config/service.env of the
  * repository (the template), with its references resolved against the
- * variables above, plus the literal secrets/global.env and
- * secrets/<service>.env.
+ * variables above, plus the literal local-secrets/global.env and
+ * local-secrets/<service>.env.
  */
 export const resolveServiceEnv = (
     projectPath: string, service: Pick<Service, "name" | "repository">, sharedFiles: string[]

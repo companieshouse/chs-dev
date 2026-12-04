@@ -836,7 +836,7 @@ chs-dev builds these generated files in `local/env-overrides/`:
   earlier entries. Variables defined only in the interpolation layers are not
   injected unless the template references them.
 * `global.secrets.env` and `<service>.secrets.env`, literal copies of
-  `secrets/global.env` and `secrets/<service>.env`. These contain plain
+  `local-secrets/global.env` and `local-secrets/<service>.env`. These contain plain
   `VAR=value` assignments: no interpolation is applied to them.
 
 The `env_file` of the container is, in order (later ones win), the resolved
@@ -846,7 +846,7 @@ their paths stay valid. Infrastructure services (e.g. redis, mongo) are not
 given an env file.
 
 These files are a snapshot of the original ones (`global.env`, `.env`,
-`service.vars`, `service.env`, `secrets/*`) taken when the compose file is
+`service.vars`, `service.env`, `local-secrets/*`) taken when the compose file is
 generated (e.g. `chs-dev services enable`). `chs-dev up` regenerates them
 after the init script has run, so changes made to the originals take effect on
 the next `up`; running `docker compose` directly uses the last generated copy.

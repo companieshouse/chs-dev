@@ -221,7 +221,7 @@ describe("DockerComposeFileGenerator", () => {
             rmSync(join(tempDir, ".env"), { force: true });
             rmSync(join(tempDir, "global.env"), { force: true });
             rmSync(join(tempDir, "repositories"), { recursive: true, force: true });
-            rmSync(join(tempDir, "secrets"), { recursive: true, force: true });
+            rmSync(join(tempDir, "local-secrets"), { recursive: true, force: true });
         });
 
         const writeTemplate = (content: string) => {
@@ -232,9 +232,9 @@ describe("DockerComposeFileGenerator", () => {
         };
 
         it("interpolates with the shared env and local vars, and sets the template and the literal secrets as env_file of the service", () => {
-            mkdirSync(join(tempDir, "secrets"), { recursive: true });
-            writeFileSync(join(tempDir, "secrets/global.env"), "G=$g");
-            writeFileSync(join(tempDir, "secrets/env-service.env"), "S=$s");
+            mkdirSync(join(tempDir, "local-secrets"), { recursive: true });
+            writeFileSync(join(tempDir, "local-secrets/global.env"), "G=$g");
+            writeFileSync(join(tempDir, "local-secrets/env-service.env"), "S=$s");
             writeFileSync(join(tempDir, ".env"), "A=1");
             writeFileSync(join(tempDir, "global.env"), "A=2");
             writeTemplate("B=${B}\nC=${A}");
