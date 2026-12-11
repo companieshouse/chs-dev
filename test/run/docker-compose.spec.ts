@@ -157,19 +157,28 @@ describe("DockerCompose", () => {
             expect(execSyncMock).not.toHaveBeenCalled();
         });
 
-        it("calls docker compose when docker-compose.yaml file exists", () => {
+        it("passes the environment and refreshed AWS credentials to docker compose", () => {
             existsSyncMock.mockReturnValue(true);
             (execSyncMock as jest.Mock).mockImplementationOnce(() =>
                 mockAwsCredentialsCmdOutput
             );
             (execSyncMock as jest.Mock).mockImplementationOnce(() => Buffer.from("", "utf8"));
 
-            dockerCompose.getServiceStatuses();
+            const env = jest.replaceProperty(process, "env", {
+                ...process.env,
+                PATH: "/custom/docker/bin",
+                AWS_ACCESS_KEY_ID: "staleAccessKeyId"
+            });
+            try {
+                dockerCompose.getServiceStatuses();
 
-            expect(execSyncMock).toHaveBeenCalledWith(
-                "docker compose ps -a --format '{{.Service}},{{.Status}}' 2>/dev/null || : \"\"",
-                { cwd: config.projectPath, env: mockAwsCredentialsObject }
-            );
+                expect(execSyncMock).toHaveBeenCalledWith(
+                    "docker compose ps -a --format '{{.Service}},{{.Status}}' 2>/dev/null || : \"\"",
+                    { cwd: config.projectPath, env: { ...process.env, ...mockAwsCredentialsObject } }
+                );
+            } finally {
+                env.restore();
+            }
         });
 
         it("returns undefined when docker compose errored", () => {
