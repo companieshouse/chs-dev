@@ -84,7 +84,10 @@ export class DockerCompose {
         // each service on an individual line
         const execOptions = {
             cwd: this.config.projectPath,
-            env: this.getAwsCredentials
+            env: {
+                ...process.env,
+                ...this.getAwsCredentials
+            }
         };
         const dockerComposePsOutput = execSync(
             "docker compose ps -a --format '{{.Service}},{{.Status}}' 2>/dev/null || : \"\"",
